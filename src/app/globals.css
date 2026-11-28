@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+:root {
+  /* Strict 3-color brand palette */
+  --kwikz-navy: #0B1640;
+  --kwikz-white: #FFFFFF;
+  --kwikz-mint: #3DDC97;
+
+  /* Derived shades & opacities ONLY */
+  --kwikz-navy-deep: #070F2E;
+  --kwikz-navy-surface: #11205A;
+  --kwikz-navy-92: rgba(11, 22, 64, 0.92);
+  --kwikz-navy-80: rgba(11, 22, 64, 0.80);
+  --kwikz-navy-65: rgba(11, 22, 64, 0.65);
+  --kwikz-navy-20: rgba(11, 22, 64, 0.20);
+  --kwikz-navy-12: rgba(11, 22, 64, 0.12);
+  --kwikz-navy-06: rgba(11, 22, 64, 0.06);
+
+  --kwikz-white-92: rgba(255, 255, 255, 0.92);
+  --kwikz-white-80: rgba(255, 255, 255, 0.80);
+  --kwikz-white-65: rgba(255, 255, 255, 0.65);
+  --kwikz-white-24: rgba(255, 255, 255, 0.24);
+  --kwikz-white-14: rgba(255, 255, 255, 0.14);
+  --kwikz-white-07: rgba(255, 255, 255, 0.07);
+
+  --kwikz-mint-hover: #32CA88;
+  --kwikz-mint-active: #27B577;
+  --kwikz-mint-35: rgba(61, 220, 151, 0.35);
+  --kwikz-mint-20: rgba(61, 220, 151, 0.20);
+  --kwikz-mint-12: rgba(61, 220, 151, 0.12);
+
+  /* Motion timings */
+  --kwikz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --kwikz-dur-fast: 160ms;
+  --kwikz-dur-base: 220ms;
+}
+
+@theme inline {
+  --color-kwikz-navy: var(--kwikz-navy);
+  --color-kwikz-navy-deep: var(--kwikz-navy-deep);
+  --color-kwikz-navy-surface: var(--kwikz-navy-surface);
+  --color-kwikz-white: var(--kwikz-white);
+  --color-kwikz-mint: var(--kwikz-mint);
+  --color-kwikz-mint-hover: var(--kwikz-mint-hover);
+  --color-kwikz-mint-active: var(--kwikz-mint-active);
+  --font-sans: var(--font-latin), var(--font-arabic), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-display-latin), var(--font-arabic), system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  background-color: var(--kwikz-white);
+  color: var(--kwikz-navy);
+}
+
+body {
+  min-height: 100dvh;
+  overflow-x: clip;
+  background-color: var(--kwikz-white);
+  color: var(--kwikz-navy);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Accessible high-contrast focus rings across light & dark surfaces */
+:focus-visible {
+  outline: 3px solid var(--kwikz-mint);
+  outline-offset: 2px;
+}
+
+/* Night stadium tactical background with subtle floodlight opacity gradients */
+.kwikz-stadium-bg {
+  background-color: var(--kwikz-navy);
+  background-image:
+    radial-gradient(ellipse 60% 45% at 15% 0%, rgba(61, 220, 151, 0.08), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(180deg, var(--kwikz-navy) 0%, var(--kwikz-navy-deep) 100%);
+}
+
+/* Diagonal transition (-7deg) from pure white hero to night-stadium dark section */
+.kwikz-hero-slant {
+  position: relative;
+  height: clamp(2.5rem, 5vw, 4.5rem);
+  width: 100%;
+  background: linear-gradient(
+    to bottom right,
+    var(--kwikz-white) 49.4%,
+    var(--kwikz-navy) 50.6%
+  );
+}
+
+[dir="rtl"] .kwikz-hero-slant {
+  background: linear-gradient(
+    to bottom left,
+    var(--kwikz-white) 49.4%,
+    var(--kwikz-navy) 50.6%
+  );
+}
+
+/* Smooth reusable transitions (opacity & transform ONLY) */
+@keyframes kwikzFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kwikzCardDeal {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kwikzPitchLand {
+  0% {
+    opacity: 0.4;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kwikz-animate-in {
+  animation: kwikzFadeUp var(--kwikz-dur-base) var(--kwikz-ease) both;
+}
+
+.kwikz-card-deal {
+  animation: kwikzCardDeal var(--kwikz-dur-base) var(--kwikz-ease) both;
+}
+
+.kwikz-pitch-land {
+  animation: kwikzPitchLand 240ms var(--kwikz-ease) both;
+}
+
+.kwikz-interactive {
+  transition:
+    transform var(--kwikz-dur-fast) var(--kwikz-ease),
+    opacity var(--kwikz-dur-fast) var(--kwikz-ease),
+    background-color var(--kwikz-dur-fast) var(--kwikz-ease),
+    border-color var(--kwikz-dur-fast) var(--kwikz-ease),
+    box-shadow var(--kwikz-dur-fast) var(--kwikz-ease);
+}
+
+.kwikz-interactive:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Respect both OS prefers-reduced-motion AND user account accessibility toggle */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduced-motion="true"] {
+  scroll-behavior: auto;
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
