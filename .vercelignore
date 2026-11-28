@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.env
+.env.*
+!.env.example
+reference-palette.jpeg
+playwright-report
+test-results
+.auth
+*.tsbuildinfo
+supabase/.temp
+*.log
