@@ -18,6 +18,50 @@ function toLocalized(fr: string, en: string, ar: string): LocalizedText {
   return { fr, en, ar };
 }
 
+const POSTGREST_PAGE = 1000;
+
+/**
+ * Fetches every row from a paginated PostgREST query so Supabase's 1,000-row
+ * default limit never silently truncates aliases, player cards, or quiz translations.
+ */
+async function fetchAllPages<T>(
+  buildPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += POSTGREST_PAGE) {
+    const { data, error } = await buildPage(from, from + POSTGREST_PAGE - 1);
+    if (error) {
+      throw error;
+    }
+    const batch = data ?? [];
+    all.push(...batch);
+    if (batch.length < POSTGREST_PAGE) {
+      break;
+    }
+  }
+  return all;
+}
+
+async function fetchByIdsChunked<T>(
+  ids: string[],
+  chunkSize: number,
+  runChunk: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  if (ids.length === 0) return [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    chunks.push(ids.slice(i, i + chunkSize));
+  }
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await runChunk(chunk);
+      if (error) throw error;
+      return data ?? [];
+    })
+  );
+  return results.flat();
+}
+
 export async function loadPublishedFormations(db: AdminDb): Promise<FormationDefinition[]> {
   const { data: formations, error: fErr } = await db
     .from("formations")
@@ -67,49 +111,69 @@ export async function loadPublishedFormations(db: AdminDb): Promise<FormationDef
 }
 
 export async function loadPublishedPlayerCards(db: AdminDb): Promise<PlayerCardItem[]> {
-  const [
-    { data: players, error: pErr },
-    { data: cards, error: cErr },
-    { data: clubs },
-    { data: media },
-    { data: aliases },
-    { data: clues },
-    { data: history },
-  ] = await Promise.all([
-    db
-      .from("players")
-      .select(
-        "id, slug, canonical_name_fr, canonical_name_en, canonical_name_ar, nationality_fr, nationality_en, nationality_ar, is_legend, guess_difficulty, primary_position"
-      )
-      .eq("status", "published"),
-    db
-      .from("player_cards")
-      .select(
-        "id, player_id, club_id, photo_asset_id, season_label, rating, rating_source, rating_method, rating_notes, compatible_positions, is_mystery_eligible, is_draft_eligible"
-      )
-      .eq("status", "published"),
-    db
-      .from("clubs")
-      .select("id, name_fr, name_en, name_ar, crest_asset_id")
-      .eq("status", "published"),
-    db
-      .from("media_assets")
-      .select(
-        "id, slug, public_path, blur_heavy_path, blur_medium_path, blur_light_path, clear_path, opaque_hash, source_url, license_code, attribution_text"
-      )
-      .eq("status", "published"),
-    db.from("player_aliases").select("player_id, alias_raw"),
-    db
-      .from("player_clues")
-      .select("player_id, clue_order, text_fr, text_en, text_ar")
-      .order("clue_order", { ascending: true }),
-    db
-      .from("player_club_history")
-      .select("player_id, club_name_fr, club_name_en, club_name_ar, period_label, spell_type, sort_order")
-      .order("sort_order", { ascending: true }),
+  const [players, cards, clubs, media, aliases, clues, history] = await Promise.all([
+    fetchAllPages((from, to) =>
+      db
+        .from("players")
+        .select(
+          "id, slug, canonical_name_fr, canonical_name_en, canonical_name_ar, nationality_fr, nationality_en, nationality_ar, is_legend, guess_difficulty, primary_position"
+        )
+        .eq("status", "published")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("player_cards")
+        .select(
+          "id, player_id, club_id, photo_asset_id, season_label, rating, rating_source, rating_method, rating_notes, compatible_positions, is_mystery_eligible, is_draft_eligible"
+        )
+        .eq("status", "published")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("clubs")
+        .select("id, name_fr, name_en, name_ar, crest_asset_id")
+        .eq("status", "published")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("media_assets")
+        .select(
+          "id, slug, public_path, blur_heavy_path, blur_medium_path, blur_light_path, clear_path, opaque_hash, source_url, license_code, attribution_text"
+        )
+        .eq("status", "published")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("player_aliases")
+        .select("player_id, alias_raw")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("player_clues")
+        .select("player_id, clue_order, text_fr, text_en, text_ar")
+        .order("clue_order", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllPages((from, to) =>
+      db
+        .from("player_club_history")
+        .select("player_id, club_name_fr, club_name_en, club_name_ar, period_label, spell_type, sort_order")
+        .order("sort_order", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
-  if (pErr || cErr || !players || !cards) {
+  if (players.length === 0 || cards.length === 0) {
     throw new Error("Published players catalog unavailable.");
   }
 
@@ -204,44 +268,51 @@ export async function loadPublishedQuizPool(
   db: AdminDb,
   filters?: { leagueFilter?: LeagueFilter; themeFilter?: QuizThemeFilter }
 ): Promise<QuizQuestionItem[]> {
-  let query = db
-    .from("quiz_questions")
-    .select("id, slug, league_id, theme, difficulty, source_ref")
-    .eq("status", "published");
+  const questions = await fetchAllPages((from, to) => {
+    let query = db
+      .from("quiz_questions")
+      .select("id, slug, league_id, theme, difficulty, source_ref")
+      .eq("status", "published")
+      .order("id", { ascending: true })
+      .range(from, to);
 
-  if (filters?.leagueFilter && filters.leagueFilter !== "all") {
-    query = query.eq("league_id", filters.leagueFilter);
-  }
-  if (filters?.themeFilter && filters.themeFilter !== "mixed") {
-    query = query.eq("theme", filters.themeFilter);
-  }
+    if (filters?.leagueFilter && filters.leagueFilter !== "all") {
+      query = query.eq("league_id", filters.leagueFilter);
+    }
+    if (filters?.themeFilter && filters.themeFilter !== "mixed") {
+      query = query.eq("theme", filters.themeFilter);
+    }
+    return query;
+  });
 
-  const { data: questions, error: qErr } = await query;
-  if (qErr || !questions || questions.length === 0) {
+  if (questions.length === 0) {
     return [];
   }
 
   const questionIds = questions.map((q) => q.id);
-  const [{ data: qTrans }, { data: options }] = await Promise.all([
-    db
-      .from("quiz_question_translations")
-      .select("question_id, locale, prompt_text, explanation_text")
-      .in("question_id", questionIds),
-    db
-      .from("quiz_options")
-      .select("id, question_id, option_order, is_correct")
-      .in("question_id", questionIds)
-      .order("option_order", { ascending: true }),
+  const [qTrans, options] = await Promise.all([
+    fetchByIdsChunked(questionIds, 120, (chunk) =>
+      db
+        .from("quiz_question_translations")
+        .select("question_id, locale, prompt_text, explanation_text")
+        .in("question_id", chunk)
+    ),
+    fetchByIdsChunked(questionIds, 120, (chunk) =>
+      db
+        .from("quiz_options")
+        .select("id, question_id, option_order, is_correct")
+        .in("question_id", chunk)
+        .order("option_order", { ascending: true })
+    ),
   ]);
 
-  const optionIds = (options ?? []).map((o) => o.id);
-  const { data: oTrans } =
-    optionIds.length > 0
-      ? await db
-          .from("quiz_option_translations")
-          .select("option_id, locale, option_text")
-          .in("option_id", optionIds)
-      : { data: [] };
+  const optionIds = options.map((o) => o.id);
+  const oTrans = await fetchByIdsChunked(optionIds, 120, (chunk) =>
+    db
+      .from("quiz_option_translations")
+      .select("option_id, locale, option_text")
+      .in("option_id", chunk)
+  );
 
   const qtMap = new Map<string, Record<string, { prompt: string; explanation: string }>>();
   for (const row of qTrans ?? []) {
