@@ -28,5 +28,5 @@ Thumbs.db
 *.log
 *.tsbuildinfo
 npm-debug.log*
-.vercel/
+.vercel
 supabase/.temp/
